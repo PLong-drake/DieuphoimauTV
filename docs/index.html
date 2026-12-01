@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DieuphoimauTV — Trung tâm Xét nghiệm Y khoa &amp; Điều phối Mẫu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+  <div id="app"></div>
+
+  <script>
+    const STORAGE_KEY = "dieuphoimautv_db_v2";
+
+    const DEFAULT_DB = {
+      users: [
+        { id: "lab", email: "lab@tvlab.vn", pass: "123456", name: "BS. Nguyễn Minh Quân", org: "Trung tâm Xét nghiệm Y khoa TV Lab", phone: "1900 6868", role: "lab" },
+        { id: "p1", email: "pk.antam@partner.vn", pass: "123456", name: "BS. Trần Thu Hà", org: "Phòng khám Đa khoa An Tâm", phone: "0901 234 567", role: "partner" },
+        { id: "p2", email: "bv.khuvuc@partner.vn", pass: "123456", name: "KTV. Lê Văn Hùng", org: "Bệnh viện Đa khoa Khu Vực Tây Nam", phone: "0912 345 678", role: "partner" }
+      ],
+      catalog: [
+        { code: "CBC", name: "Tổng phân tích tế bào máu (Công thức máu)", cat: "Huyết học", tube: "Ống EDTA (Tím)", base: 90000, tat: 2 },
+        { code: "HBA1C", name: "Định lượng HbA1c", cat: "Huyết học", tube: "Ống EDTA (Tím)", base: 160000, tat: 4 },
+        { code: "GLU", name: "Định lượng Glucose máu", cat: "Sinh hóa", tube: "Ống NaF (Xám)", base: 45000, tat: 2 },
+        { code: "AST", name: "Đo hoạt độ AST (GOT)", cat: "Sinh hóa", tube: "Ống Serum (Đỏ)", base: 55000, tat: 3 },
+        { code: "ALT", name: "Đo hoạt độ ALT (GPT)", cat: "Sinh hóa", tube: "Ống Serum (Đỏ)", base: 55000, tat: 3 },
+        { code: "CREA", name: "Định lượng Creatinin máu", cat: "Sinh hóa", tube: "Ống Serum (Đỏ)", base: 55000, tat: 3 },
+        { code: "LIPID", name: "Bộ mỡ máu (Cholesterol, Triglycerid, HDL, LDL)", cat: "Sinh hóa", tube: "Ống Serum (Đỏ)", base: 180000, tat: 4 },
+        { code: "TSH", name: "Định lượng TSH (Tuyến giáp)", cat: "Miễn dịch", tube: "Ống Serum (Đỏ)", base: 150000, tat: 6 },
+        { code: "FT4", name: "Định lượng FT4 (Tuyến giáp)", cat: "Miễn dịch", tube: "Ống Serum (Đỏ)", base: 150000, tat: 6 },
+        { code: "HBSAG", name: "HBsAg miễn dịch tự động (Viêm gan B)", cat: "Miễn dịch", tube: "Ống Serum (Đỏ)", base: 120000, tat: 4 },
+        { code: "PCR-HBV", name: "Định lượng HBV-DNA (Real-time PCR)", cat: "Sinh học phân tử", tube: "Ống EDTA (Tím)", base: 950000, tat: 24 },
+        { code: "URINE", name: "Tổng phân tích nước tiểu 10 thông số", cat: "Nước tiểu", tube: "Lọ nước tiểu", base: 60000, tat: 2 }
+      ],
+      partnerPrices: {
+        p1: { CBC: 80000, LIPID: 160000, TSH: 135000, "PCR-HBV": 850000 },
+        p2: { CBC: 72000, HBA1C: 128000, GLU: 36000, AST: 44000, ALT: 44000, CREA: 44000, LIPID: 144000, TSH: 120000, FT4: 120000, HBSAG: 96000, "PCR-HBV": 760000, URINE: 48000 }
+      },
+      notifications: [
+        { id: 1, userId: "p1", title: "Lab đã nhận mẫu TV261130-002", msg: "Mẫu bệnh nhân Trần Quốc Bảo đã được tiếp nhận (Đạt chuẩn) và đang phân tích.", read: false, time: "30/11/2026 10:05" },
+        { id: 2, userId: "p1", title: "Đã có kết quả mẫu TV261129-014", msg: "Hồ sơ Phạm Hoàng Nam đã hoàn thành, bạn có thể tải kết quả.", read: false, time: "29/11/2026 18:10" },
+        { id: 3, userId: "lab", title: "Có mẫu mới TV261130-001", msg: "Phòng khám Đa khoa An Tâm vừa gửi mẫu Nguyễn Thị Mai Anh (2 xét nghiệm).", read: false, time: "30/11/2026 08:15" }
+      ],
+      cases: [
+        {
+          id: 1, code: "TV261130-001", partnerId: "p1", patient: "Nguyễn Thị Mai Anh", dob: "1988", gender: "Nữ",
+          sampleType: "Máu toàn phần", status: "SUBMITTED", rejectionReason: "", notes: "Mẫu gửi xe lạnh chuyến 08:00",
+          createdAt: "30/11/2026 08:15",
+          tests: [
+            { code: "CBC", name: "Tổng phân tích tế bào máu (Công thức máu)", tube: "Ống EDTA (Tím)", price: 80000, done: false },
+            { code: "LIPID", name: "Bộ mỡ máu (Cholesterol, Triglycerid, HDL, LDL)", tube: "Ống Serum (Đỏ)", price: 160000, done: false }
+          ],
+          results: [],
+          events: [{ title: "Đối tác đã gửi chỉ định mẫu", desc: "Gồm 2 xét nghiệm", actor: "BS. Trần Thu Hà", time: "30/11/2026 08:15" }]
+        },
+        {
+          id: 2, code: "TV261130-002", partnerId: "p1", patient: "Trần Quốc Bảo", dob: "1975", gender: "Nam",
+          sampleType: "Huyết thanh + EDTA", status: "ANALYZING", rejectionReason: "", notes: "Ưu tiên trả sớm trong ngày",
+          createdAt: "30/11/2026 07:40",
+          tests: [
+            { code: "TSH", name: "Định lượng TSH (Tuyến giáp)", tube: "Ống Serum (Đỏ)", price: 135000, done: true },
+            { code: "PCR-HBV", name: "Định lượng HBV-DNA (Real-time PCR)", tube: "Ống EDTA (Tím)", price: 850000, done: false }
+          ],
+          results: [],
+          events: [
+            { title: "Đang chạy phân tích", desc: "Đã hoàn thành TSH, đang chạy PCR-HBV", actor: "BS. Nguyễn Minh Quân", time: "30/11/2026 12:30" },
+            { title: "Lab xác nhận đã nhận mẫu", desc: "Tình trạng mẫu: Đạt chuẩn", actor: "BS. Nguyễn Minh Quân", time: "30/11/2026 10:05" },
+            { title: "Đối tác đã gửi chỉ định mẫu", desc: "Gồm 2 xét nghiệm", actor: "BS. Trần Thu Hà", time: "30/11/2026 07:40" }
+          ]
+        },
+        {
+          id: 3, code: "TV261129-014", partnerId: "p1", patient: "Phạm Hoàng Nam", dob: "1992", gender: "Nam",
+          sampleType: "Máu toàn phần", status: "COMPLETED", rejectionReason: "", notes: "",
+          createdAt: "29/11/2026 14:20",
+          tests: [
+            { code: "CBC", name: "Tổng phân tích tế bào máu (Công thức máu)", tube: "Ống EDTA (Tím)", price: 80000, done: true },
+            { code: "AST", name: "Đo hoạt độ AST (GOT)", tube: "Ống Serum (Đỏ)", price: 55000, done: true },
+            { code: "ALT", name: "Đo hoạt độ ALT (GPT)", tube: "Ống Serum (Đỏ)", price: 55000, done: true }
+          ],
+          results: [{
+            id: 101, name: "KQ_TV261129-014_PhamHoangNam.txt", by: "BS. Nguyễn Minh Quân", time: "29/11/2026 18:10",
+            dataUrl: "data:text/plain;charset=utf-8," + encodeURIComponent("TRUNG TÂM XÉT NGHIỆM Y KHOA TV LAB\nMã Case: TV261129-014\nBệnh nhân: Phạm Hoàng Nam (Nam, 1992)\n- CBC: Bình thường\n- AST (GOT): 24 U/L (Bình thường)\n- ALT (GPT): 28 U/L (Bình thường)\nNgười duyệt: BS. Nguyễn Minh Quân")
+          }],
+          events: [
+            { title: "Lab đã trả file kết quả", desc: "Tệp: KQ_TV261129-014_PhamHoangNam.txt", actor: "BS. Nguyễn Minh Quân", time: "29/11/2026 18:10" },
+            { title: "Lab xác nhận đã nhận mẫu", desc: "Tình trạng mẫu: Đạt chuẩn", actor: "BS. Nguyễn Minh Quân", time: "29/11/2026 15:00" }
+          ]
+        },
+        {
+          id: 4, code: "TV261130-003", partnerId: "p2", patient: "Lê Thị Hồng Nhung", dob: "1983", gender: "Nữ",
+          sampleType: "Huyết thanh", status: "RECEIVED", rejectionReason: "", notes: "Lô mẫu sáng 30/11 (Upload Excel)",
+          createdAt: "30/11/2026 08:00",
+          tests: [
+            { code: "TSH", name: "Định lượng TSH (Tuyến giáp)", tube: "Ống Serum (Đỏ)", price: 120000, done: false },
+            { code: "FT4", name: "Định lượng FT4 (Tuyến giáp)", tube: "Ống Serum (Đỏ)", price: 120000, done: false }
+          ],
+          results: [],
+          events: [
+            { title: "Lab xác nhận đã nhận mẫu", desc: "Tình trạng mẫu: Đạt chuẩn", actor: "BS. Nguyễn Minh Quân", time: "30/11/2026 09:45" },
+            { title: "Đối tác đã gửi chỉ định mẫu", desc: "Upload từ file Excel", actor: "KTV. Lê Văn Hùng", time: "30/11/2026 08:00" }
+          ]
+        }
+      ]
+    };
+
+    function loadDb() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return JSON.parse(JSON.stringify(DEFAULT_DB));
+    }
+
+    let db = loadDb();
+    function saveDb() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch {}
+    }
+
+    const STEPS = [
+      { key: "SUBMITTED", label: "Đã gửi mẫu" },
+      { key: "RECEIVED", label: "Lab đã nhận" },
+      { key: "PROCESSING", label: "Đang xử lý" },
+      { key: "ANALYZING", label: "Đang phân tích" },
+      { key: "COMPLETED", label: "Có kết quả" }
+    ];
+
+    const STATUS_META = {
+      SUBMITTED: { label: "Chờ Lab nhận mẫu", cls: "bg-amber-50 text-amber-700 border-amber-200", idx: 0 },
+      RECEIVED: { label: "Lab đã nhận mẫu", cls: "bg-sky-50 text-sky-700 border-sky-200", idx: 1 },
+      PROCESSING: { label: "Đang xử lý mẫu", cls: "bg-blue-50 text-blue-700 border-blue-200", idx: 2 },
+      ANALYZING: { label: "Đang phân tích", cls: "bg-indigo-50 text-indigo-700 border-indigo-200", idx: 3 },
+      COMPLETED: { label: "Đã có kết quả", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", idx: 4 },
+      REJECTED: { label: "Mẫu lỗi / Từ chối", cls: "bg-rose-50 text-rose-700 border-rose-200", idx: -1 }
+    };
+
+    let ui = {
+      view: "landing", // landing | login | partner | submit | pricing | lab | lab_case | lab_pricing | lab_partners | lab_catalog | barcode
+      userId: null,
+      selectedCaseId: null,
+      search: "",
+      statusFilter: "ALL",
+      partnerFilter: "ALL",
+      submitTab: "manual",
+      manualTests: ["CBC", "LIPID"],
+      excelPreview: null,
+      selectedPricingPartner: "p1",
+      labelSize: "50x30",
+      openNotif: false,
+      showRejectBox: false,
+      toast: ""
+    };
+
+    const nowStr = () => new Date().toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const vnd = n => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(n || 0);
+    const currentUser = () => db.users.find(u => u.id === ui.userId) || null;
+    const getPartnerName = pid => db.users.find(u => u.id === pid)?.org || pid;
+    const getPrice = (pid, code) => {
+      const custom = db.partnerPrices[pid]?.[code];
+      if (custom !== undefined && custom !== null && custom !== "") return Number(custom);
+      return db.catalog.find(t => t.code === code)?.base || 0;
+    };
+    const caseTotal = c => c.tests.reduce((s, t) => s + (t.price || 0), 0);
+
+    function toast(msg) {
+      ui.toast = msg;
+      render();
+      setTimeout(() => { ui.toast = ""; render(); }, 3500);
+    }
+
+    function loginByEmail(email, pass) {
+      const u = db.users.find(x => x.email.toLowerCase() === email.trim().toLowerCase() && x.pass === pass);
+      if (!u) { toast("Email hoặc mật khẩu không đúng!"); return; }
+      ui.userId = u.id;
+      ui.view = u.role === "lab" ? "lab" : "partner";
+      ui.selectedCaseId = null;
+      ui.openNotif = false;
+      toast(`Chào mừng ${u.org}!`);
+    }
+
+    function logout() {
+      ui.userId = null;
+      ui.view = "landing";
+      ui.openNotif = false;
+      render();
+    }
+
+    // ====== EXCEL REAL DOWNLOAD / PARSE / EXPORT ======
+    function downloadExcelTemplate() {
+      const rows = [
+        { MaCase: "PK-2026-101", TenBenhNhan: "Nguyễn Văn An", NamSinh: "1985", GioiTinh: "Nam", LoaiMau: "Máu toàn phần", MaXetNghiem: "CBC", TenXetNghiem: "Tổng phân tích tế bào máu (Công thức máu)", GhiChu: "Gửi xe lạnh sáng" },
+        { MaCase: "PK-2026-101", TenBenhNhan: "Nguyễn Văn An", NamSinh: "1985", GioiTinh: "Nam", LoaiMau: "Máu toàn phần", MaXetNghiem: "LIPID", TenXetNghiem: "Bộ mỡ máu", GhiChu: "Gửi xe lạnh sáng" },
+        { MaCase: "PK-2026-101", TenBenhNhan: "Nguyễn Văn An", NamSinh: "1985", GioiTinh: "Nam", LoaiMau: "Máu toàn phần", MaXetNghiem: "GLU", TenXetNghiem: "Định lượng Glucose máu", GhiChu: "Gửi xe lạnh sáng" },
+        { MaCase: "PK-2026-102", TenBenhNhan: "Trần Thị Bích Ngọc", NamSinh: "1991", GioiTinh: "Nữ", LoaiMau: "Huyết thanh", MaXetNghiem: "TSH", TenXetNghiem: "Định lượng TSH", GhiChu: "Ưu tiên" },
+        { MaCase: "PK-2026-102", TenBenhNhan: "Trần Thị Bích Ngọc", NamSinh: "1991", GioiTinh: "Nữ", LoaiMau: "Huyết thanh", MaXetNghiem: "FT4", TenXetNghiem: "Định lượng FT4", GhiChu: "Ưu tiên" }
+      ];
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "GuiMau");
+      XLSX.writeFile(wb, "Mau_Gui_Chi_Dinh_TVLab.xlsx");
+      toast("Đã tải file Excel mẫu (.xlsx)!");
+    }
+
+    function handleExcelUpload(file) {
+      const u = currentUser();
+      if (!file || !u) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+          const pick = (row, keys) => {
+            for (const k of Object.keys(row)) {
+              const norm = k.trim().toLowerCase().replace(/[\s_-]+/g, "");
+              if (keys.includes(norm) && row[k] !== "") return String(row[k]).trim();
+            }
+            return "";
+          };
+          const grouped = new Map();
+          rows.forEach((row, idx) => {
+            const code = pick(row, ["macase", "caseid", "casecode", "mamau"]);
+            const patient = pick(row, ["tenbenhnhan", "hoten", "patientname", "benhnhan"]);
+            const dob = pick(row, ["namsinh", "ngaysinh", "dob"]);
+            const gender = pick(row, ["gioitinh", "gender"]) || "Nam";
+            const sampleType = pick(row, ["loaimau", "sampletype"]) || "Máu toàn phần";
+            const tCode = pick(row, ["maxetnghiem", "testcode"]);
+            const tName = pick(row, ["tenxetnghiem", "testname", "xetnghiem"]);
+            const notes = pick(row, ["ghichu", "notes"]);
+            if (!patient && !code) return;
+            if (!tCode && !tName) return;
+            const key = code || `${patient}_${dob || idx}`;
+            if (!grouped.has(key)) {
+              grouped.set(key, { code: code || `TV261130-${Math.floor(100 + Math.random() * 899)}`, patient: patient || `BN (${code})`, dob, gender, sampleType, notes, tests: [] });
+            }
+            const matched = db.catalog.find(t => t.code.toUpperCase() === tCode.toUpperCase() || t.name.toLowerCase() === tName.toLowerCase());
+            grouped.get(key).tests.push({
+              code: matched?.code || (tCode || "CUSTOM").toUpperCase(),
+              name: matched?.name || tName || tCode,
+              tube: matched?.tube || "Ống Serum (Đỏ)",
+              price: matched ? getPrice(u.id, matched.code) : 0,
+              done: false
+            });
+          });
+          ui.excelPreview = Array.from(grouped.values());
+          toast(`Đã đọc file Excel & tự động tách thành ${ui.excelPreview.length} Case!`);
+        } catch (err) {
+          toast("Không thể đọc file Excel. Vui lòng dùng đúng file mẫu.");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function confirmExcelCases() {
+      const u = currentUser();
+      if (!ui.excelPreview?.length || !u) return;
+      const t = nowStr();
+      ui.excelPreview.forEach((c, idx) => {
+        const newCase = {
+          id: Date.now() + idx,
+          code: c.code, partnerId: u.id, patient: c.patient, dob: c.dob, gender: c.gender,
+          sampleType: c.sampleType, status: "SUBMITTED", rejectionReason: "", notes: c.notes,
+          createdAt: t, tests: c.tests, results: [],
+          events: [{ title: "Đối tác gửi chỉ định từ file Excel", desc: `Gồm ${c.tests.length} xét nghiệm`, actor: u.name, time: t }]
+        };
+        db.cases.unshift(newCase);
+        db.notifications.unshift({ id: Date.now() + idx + 100, userId: "lab", title: `Mẫu mới ${c.code} từ ${u.org}`, msg: `Bệnh nhân ${c.patient} (${c.tests.length} XN) đang chờ tiếp nhận.`, read: false, time: t });
+      });
+      const count = ui.excelPreview.length;
+      ui.excelPreview = null;
+      saveDb();
+      ui.view = "partner";
+      toast(`Đã gửi thành công ${count} Case từ file Excel lên TV Lab!`);
+    }
+
+    function exportBillingExcel() {
+      const u = currentUser();
+      if (!u) return;
+      let list = db.cases;
+      if (u.role === "partner") list = list.filter(c => c.partnerId === u.id);
+      else if (ui.partnerFilter !== "ALL") list = list.filter(c => c.partnerId === ui.partnerFilter);
+
+      const rows = [];
+      let stt = 1;
+      list.forEach(c => {
+        c.tests.forEach(t => {
+          rows.push({
+            STT: stt++,
+            "Mã Case": c.code,
+            "Đơn vị gửi mẫu": getPartnerName(c.partnerId),
+            "Bệnh nhân": c.patient,
+            "Năm sinh": c.dob,
+            "Mã XN": t.code,
+            "Tên xét nghiệm": t.name,
+            "Đơn giá (VNĐ)": t.price,
+            "Trạng thái": STATUS_META[c.status]?.label || c.status,
+            "Ngày gửi": c.createdAt
+          });
+        });
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "BangKeDoiSoat");
+      XLSX.writeFile(wb, "Bang_Ke_Doi_Soat_TVLab.xlsx");
+      toast("Đã xuất file Excel bảng kê đối soát!");
+    }
+
+    // ====== CASE & LAB ACTIONS ======
+    function submitManual(e) {
+      e.preventDefault();
+      const u = currentUser();
+      const patient = document.getElementById("m-name").value.trim();
+      const code = document.getElementById("m-code").value.trim() || `TV261130-${Math.floor(100 + Math.random() * 899)}`;
+      const dob = document.getElementById("m-dob").value.trim();
+      const gender = document.getElementById("m-gender").value;
+      const sampleType = document.getElementById("m-sample").value.trim() || "Máu toàn phần";
+      const notes = document.getElementById("m-notes").value.trim();
+      if (!patient || ui.manualTests.length === 0) { toast("Vui lòng nhập tên bệnh nhân và chọn ít nhất 1 xét nghiệm."); return; }
+
+      const tests = ui.manualTests.map(tc => {
+        const cat = db.catalog.find(t => t.code === tc);
+        return { code: cat.code, name: cat.name, tube: cat.tube, price: getPrice(u.id, cat.code), done: false };
+      });
+      const t = nowStr();
+      db.cases.unshift({
+        id: Date.now(), code, partnerId: u.id, patient, dob, gender, sampleType, status: "SUBMITTED", rejectionReason: "", notes,
+        createdAt: t, tests, results: [],
+        events: [{ title: "Đối tác gửi chỉ định trực tiếp", desc: `Gồm ${tests.length} xét nghiệm`, actor: u.name, time: t }]
+      });
+      db.notifications.unshift({ id: Date.now() + 1, userId: "lab", title: `Mẫu mới ${code} từ ${u.org}`, msg: `Bệnh nhân ${patient} (${tests.length} XN) đang chờ tiếp nhận.`, read: false, time: t });
+      saveDb();
+      ui.view = "partner";
+      toast(`Đã gửi hồ sơ mẫu ${code} lên Lab!`);
+    }
+
+    function updateStatus(caseId, status, reason = "") {
+      const u = currentUser();
+      const c = db.cases.find(x => x.id === caseId);
+      if (!c) return;
+      const t = nowStr();
+      c.status = status;
+      if (status === "REJECTED") c.rejectionReason = reason || "Mẫu không đạt tiêu chuẩn";
+      else c.rejectionReason = "";
+
+      c.events.unshift({
+        title: status === "RECEIVED" ? "Lab xác nhận đã nhận mẫu" : status === "REJECTED" ? "Lab báo mẫu lỗi / Từ chối" : `Cập nhật tiến trình: ${STATUS_META[status].label}`,
+        desc: status === "RECEIVED" ? "Tình trạng mẫu: Đạt chuẩn" : status === "REJECTED" ? `Lý do: ${c.rejectionReason}` : "",
+        actor: u.name, time: t
+      });
+
+      if (["RECEIVED", "REJECTED", "COMPLETED"].includes(status)) {
+        db.notifications.unshift({
+          id: Date.now(), userId: c.partnerId,
+          title: status === "RECEIVED" ? `Lab đã nhận mẫu ${c.code}` : status === "REJECTED" ? `Cảnh báo mẫu lỗi ${c.code}` : `Đã có kết quả ${c.code}`,
+          msg: status === "REJECTED" ? `Lý do: ${c.rejectionReason}` : `Hồ sơ bệnh nhân ${c.patient} đã chuyển sang: ${STATUS_META[status].label}.`,
+          read: false, time: t
+        });
+      }
+      ui.showRejectBox = false;
+      saveDb();
+      toast(`Đã cập nhật ${c.code} → ${STATUS_META[status].label}`);
+    }
+
+    function scanReceive(e) {
+      e.preventDefault();
+      const input = document.getElementById("scan-code");
+      const val = input.value.trim();
+      if (!val) return;
+      const c = db.cases.find(x => x.code.toUpperCase() === val.toUpperCase());
+      if (!c) { toast(`Không tìm thấy mã mẫu "${val}"`); return; }
+      updateStatus(c.id, "RECEIVED");
+      input.value = "";
+    }
+
+    function toggleTest(caseId, idx) {
+      const u = currentUser();
+      const c = db.cases.find(x => x.id === caseId);
+      if (!c) return;
+      c.tests[idx].done = !c.tests[idx].done;
+      c.events.unshift({
+        title: `${c.tests[idx].done ? "Hoàn thành" : "Bỏ tích"} xét nghiệm: ${c.tests[idx].name}`,
+        desc: "", actor: u.name, time: nowStr()
+      });
+      saveDb();
+      render();
+    }
+
+    function handleUploadResultFile(caseId, file) {
+      if (!file) return;
+      const u = currentUser();
+      const c = db.cases.find(x => x.id === caseId);
+      if (!c) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const t = nowStr();
+        c.results.unshift({ id: Date.now(), name: file.name, by: u.name, time: t, dataUrl: e.target.result });
+        c.status = "COMPLETED";
+        c.tests.forEach(x => x.done = true);
+        c.events.unshift({ title: "Lab đã upload file kết quả", desc: `Tệp: ${file.name}`, actor: u.name, time: t });
+        db.notifications.unshift({
+          id: Date.now() + 1, userId: c.partnerId,
+          title: `Đã có kết quả mẫu ${c.code}`,
+          msg: `TV Lab vừa upload file ${file.name} cho bệnh nhân ${c.patient}.`,
+          read: false, time: t
+        });
+        saveDb();
+        toast(`Đã upload file ${file.name} & báo cho đối tác!`);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function addPartnerAccount(e) {
+      e.preventDefault();
+      const org = document.getElementById("np-org").value.trim();
+      const name = document.getElementById("np-name").value.trim();
+      const email = document.getElementById("np-email").value.trim().toLowerCase();
+      const phone = document.getElementById("np-phone").value.trim();
+      const pass = document.getElementById("np-pass").value.trim() || "123456";
+      const discount = Number(document.getElementById("np-discount").value || 0);
+      if (!org || !email) return;
+      if (db.users.some(u => u.email === email)) { toast("Email này đã tồn tại!"); return; }
+
+      const newId = "p_" + Date.now();
+      db.users.push({ id: newId, email, pass, name: name || org, org, phone, role: "partner" });
+      db.partnerPrices[newId] = {};
+      if (discount > 0) {
+        db.catalog.forEach(t => {
+          db.partnerPrices[newId][t.code] = Math.round((t.base * (1 - discount / 100)) / 1000) * 1000;
+        });
+      }
+      saveDb();
+      toast(`Đã tạo tài khoản đối tác ${org} (giảm ${discount}%)!`);
+    }
+
+    function addCatalogTest(e) {
+      e.preventDefault();
+      const code = document.getElementById("nt-code").value.trim().toUpperCase();
+      const name = document.getElementById("nt-name").value.trim();
+      const cat = document.getElementById("nt-cat").value.trim() || "Sinh hóa";
+      const tube = document.getElementById("nt-tube").value.trim() || "Ống Serum (Đỏ)";
+      const base = Number(document.getElementById("nt-base").value || 0);
+      const tat = Number(document.getElementById("nt-tat").value || 4);
+      if (!code || !name) return;
+      if (db.catalog.some(t => t.code === code)) { toast("Mã xét nghiệm đã tồn tại!"); return; }
+      db.catalog.push({ code, name, cat, tube, base, tat });
+      saveDb();
+      toast(`Đã thêm xét nghiệm ${code} vào danh mục!`);
+    }
+
+    function savePartnerPricingForm(e) {
+      e.preventDefault();
+      const pid = ui.selectedPricingPartner;
+      if (!db.partnerPrices[pid]) db.partnerPrices[pid] = {};
+      db.catalog.forEach(t => {
+        const el = document.getElementById("pr-" + t.code);
+        if (el && el.value.trim() !== "") db.partnerPrices[pid][t.code] = Number(el.value);
+        else delete db.partnerPrices[pid][t.code];
+      });
+      saveDb();
+      toast(`Đã lưu bảng giá riêng cho ${getPartnerName(pid)}!`);
+    }
+
+    function applyDiscountQuick(pct) {
+      const pid = ui.selectedPricingPartner;
+      if (!db.partnerPrices[pid]) db.partnerPrices[pid] = {};
+      db.catalog.forEach(t => {
+        db.partnerPrices[pid][t.code] = Math.round((t.base * (1 - pct / 100)) / 1000) * 1000;
+      });
+      saveDb();
+      toast(`Đã áp mức giảm ${pct}% cho ${getPartnerName(pid)}!`);
+    }
+
+    // ====== UI RENDERING ======
+    function renderNavbar() {
+      const u = currentUser();
+      if (!u) {
+        return `
+          <header class="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+            <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+              <div onclick="ui.view='landing';render()" class="flex cursor-pointer items-center gap-2.5">
+                <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 font-extrabold text-white shadow-sm">TV</div>
+                <div>
+                  <div class="text-base font-bold text-slate-900 leading-tight">DieuphoimauTV</div>
+                  <div class="text-[11px] font-medium text-sky-700">Trung tâm Xét nghiệm Y khoa TV Lab</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <button onclick="ui.view='login';render()" class="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700">
+                  Đăng nhập Cổng Đối tác / Lab
+                </button>
+              </div>
+            </div>
+          </header>
+        `;
+      }
+
+      const myNotifs = db.notifications.filter(n => n.userId === u.id);
+      const unread = myNotifs.filter(n => !n.read).length;
+      const links = u.role === "partner"
+        ? [
+            ["partner", "Theo dõi mẫu"],
+            ["submit", "Gửi mẫu / Excel"],
+            ["pricing", "Bảng giá riêng"]
+          ]
+        : [
+            ["lab", "Điều phối mẫu"],
+            ["lab_pricing", "Bảng giá đối tác"],
+            ["lab_partners", "Tài khoản đối tác"],
+            ["lab_catalog", "Danh mục XN"]
+          ];
+
+      return `
+        <header class="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+          <div class="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+            <div class="flex items-center gap-5">
+              <div onclick="ui.view='landing';render()" class="flex cursor-pointer items-center gap-2.5">
+                <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 font-bold text-white">TV</div>
+                <div>
+                  <div class="text-sm font-bold text-slate-900 leading-tight">DieuphoimauTV</div>
+                  <div class="text-[11px] font-medium text-sky-700">${u.role === "lab" ? "Cổng Quản trị Lab" : "Cổng Đối tác"}</div>
+                </div>
+              </div>
+              <nav class="flex flex-wrap items-center gap-1">
+                ${links.map(([v, label]) => `
+                  <button onclick="ui.view='${v}';ui.openNotif=false;render()" class="rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold ${ui.view === v ? "bg-sky-50 text-sky-700" : "text-slate-600 hover:bg-slate-100"}">${label}</button>
+                `).join("")}
+              </nav>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <div class="relative">
+                <button onclick="ui.openNotif=!ui.openNotif;render()" class="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-sky-600">
+                  🔔
+                  ${unread > 0 ? `<span class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-sky-600 px-1 text-[10px] font-bold text-white">${unread}</span>` : ""}
+                </button>
+                ${ui.openNotif ? `
+                  <div class="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white shadow-xl z-40">
+                    <div class="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+                      <span class="text-xs font-bold">Thông báo</span>
+                      <button onclick="db.notifications.filter(n=>n.userId==='${u.id}').forEach(n=>n.read=true);saveDb();render()" class="text-[11px] font-semibold text-sky-600">Đánh dấu đã đọc</button>
+                    </div>
+                    <div class="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                      ${myNotifs.length === 0 ? `<div class="p-4 text-center text-xs text-slate-400">Chưa có thông báo.</div>` : myNotifs.map(n => `
+                        <div class="p-3 text-xs ${n.read ? "bg-white" : "bg-sky-50/70"}">
+                          <div class="font-bold text-slate-800">${n.title}</div>
+                          <div class="text-slate-600 mt-0.5">${n.msg}</div>
+                          <div class="text-[10px] text-slate-400 mt-1">${n.time}</div>
+                        </div>
+                      `).join("")}
+                    </div>
+                  </div>
+                ` : ""}
+              </div>
+              <div class="hidden sm:block text-right">
+                <div class="text-xs font-bold text-slate-800">${u.org}</div>
+                <div class="text-[11px] text-slate-500">${u.name}</div>
+              </div>
+              <button onclick="logout()" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600">Đăng xuất</button>
+            </div>
+          </div>
+        </header>
+      `;
+    }
+
+    function renderLanding() {
+      return `
+        <section class="bg-gradient-to-b from-sky-50 via-white to-white py-14 px-4">
+          <div class="mx-auto max-w-7xl grid lg:grid-cols-2 gap-10 items-center">
+            <div>
+              <span class="inline-block rounded-full border border-sky-200 bg-sky-50 px-3.5 py-1 text-xs font-semibold text-sky-700">Đạt chuẩn chất lượng ISO 15189:2022</span>
+              <h1 class="mt-4 text-3xl sm:text-5xl font-extrabold text-slate-900 leading-tight">
+                Hệ thống Điều phối &amp; <span class="text-sky-600">Theo dõi Mẫu Xét nghiệm</span> trực tuyến
+              </h1>
+              <p class="mt-4 text-base text-slate-600 leading-relaxed">
+                Nền tảng chuyên biệt kết nối <strong>Trung tâm Xét nghiệm Y khoa TV Lab</strong> và các phòng khám, bệnh viện đối tác. Gửi chỉ định tay hoặc upload file Excel tự động tách Case, áp bảng giá riêng từng đơn vị, in tem Barcode Code 128 và nhận kết quả online tức thì.
+              </p>
+              <div class="mt-7 flex flex-wrap gap-3">
+                <button onclick="ui.view='login';render()" class="rounded-xl bg-sky-600 px-6 py-3 text-sm font-semibold text-white shadow-md hover:bg-sky-700">Đăng nhập Cổng Đối tác / Lab →</button>
+                <button onclick="loginByEmail('pk.antam@partner.vn','123456')" class="rounded-xl border border-sky-200 bg-white px-5 py-3 text-sm font-semibold text-sky-700 hover:bg-sky-50">Dùng thử ngay (PK An Tâm)</button>
+              </div>
+              <div class="mt-9 grid grid-cols-3 gap-4 border-t border-slate-100 pt-6">
+                <div><div class="text-2xl font-bold text-sky-700">250+</div><div class="text-xs text-slate-500">Đơn vị đối tác toàn quốc</div></div>
+                <div><div class="text-2xl font-bold text-sky-700">2–24h</div><div class="text-xs text-slate-500">Trả kết quả trực tuyến</div></div>
+                <div><div class="text-2xl font-bold text-sky-700">99.9%</div><div class="text-xs text-slate-500">Chính xác định danh Barcode</div></div>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-sky-100 bg-white p-6 shadow-xl shadow-sky-900/5">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div>
+                  <div class="text-sm font-bold text-slate-900">Theo dõi hành trình mẫu thời gian thực</div>
+                  <div class="text-xs text-slate-500">Mã Case: TV261130-002 • Bệnh nhân: Trần Quốc Bảo</div>
+                </div>
+                <span class="rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-700">Đang phân tích</span>
+              </div>
+              <div class="mt-4 space-y-3 text-sm">
+                <div class="flex justify-between rounded-xl bg-sky-50/70 border border-sky-100 p-3"><span>✅ 1. Đối tác gửi chỉ định (Excel / Nhập tay)</span><span class="text-xs text-slate-500">07:40</span></div>
+                <div class="flex justify-between rounded-xl bg-sky-50/70 border border-sky-100 p-3"><span>✅ 2. TV Lab quét Barcode xác nhận nhận mẫu (Đạt chuẩn)</span><span class="text-xs text-slate-500">10:05</span></div>
+                <div class="flex justify-between rounded-xl bg-sky-50/70 border border-sky-100 p-3"><span>✅ 3. Đang chạy phân tích (Hoàn thành 1/2 XN)</span><span class="text-xs text-slate-500">12:30</span></div>
+                <div class="flex justify-between rounded-xl bg-slate-50 border border-slate-100 p-3 text-slate-400"><span>⏳ 4. Duyệt &amp; Upload file kết quả PDF cho đối tác</span><span class="text-xs">15:00</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="bg-slate-50 py-14 px-4">
+          <div class="mx-auto max-w-7xl">
+            <h2 class="text-center text-2xl font-bold text-slate-900">Quy trình điều phối mẫu chuẩn quốc tế</h2>
+            <div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              ${[
+                ["1. Gửi chỉ định & Excel", "Nhập tay hoặc upload file Excel hàng loạt. Tự động tách từng Case, áp bảng giá riêng theo từng tài khoản đối tác."],
+                ["2. In tem Barcode Code 128", "Tự động phân loại ống mẫu (EDTA, Serum, NaF...) và in tem mã vạch chuẩn y tế dán trực tiếp lên ống."],
+                ["3. Lab quét nhận mẫu", "KTV quét Barcode nhận mẫu & kiểm tra chất lượng (Đạt chuẩn / Báo mẫu lỗi), gửi thông báo ngay cho đối tác."],
+                ["4. Trả KQ & Đối soát", "Tích tiến trình từng xét nghiệm, upload file kết quả trực tuyến và xuất bảng kê đối soát công nợ Excel."]
+              ].map(([t, d]) => `
+                <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div class="font-bold text-sky-700">${t}</div>
+                  <p class="mt-2 text-xs leading-relaxed text-slate-600">${d}</p>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </section>
+
+        <footer class="bg-slate-900 text-slate-300 py-10 px-4 text-xs">
+          <div class="mx-auto max-w-7xl flex flex-wrap justify-between gap-4">
+            <div><strong class="text-white text-sm">DieuphoimauTV — Trung tâm Xét nghiệm Y khoa TV Lab</strong><div class="mt-1 text-slate-400">Hotline điều phối mẫu: 1900 6868 • Email: dieuphoimau@tvlab.vn</div></div>
+            <div class="text-slate-400">ISO 15189:2022 • Ngoại kiểm CAP • © 2026 TV Lab</div>
+          </div>
+        </footer>
+      `;
+    }
+
+    function renderLogin() {
+      return `
+        <div class="mx-auto max-w-md px-4 py-12">
+          <div class="rounded-2xl border border-slate-200 bg-white p-8 shadow-xl">
+            <h1 class="text-xl font-bold text-slate-900">Đăng nhập hệ thống</h1>
+            <p class="text-xs text-slate-500 mt-1">Mỗi đơn vị đối tác có tài khoản &amp; bảng giá riêng biệt.</p>
+
+            <form onsubmit="event.preventDefault(); loginByEmail(document.getElementById('l-email').value, document.getElementById('l-pass').value)" class="mt-5 space-y-3.5">
+              <div><label class="block text-xs font-semibold mb-1">Email</label><input id="l-email" type="email" required placeholder="pk.antam@partner.vn" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Mật khẩu</label><input id="l-pass" type="password" required placeholder="123456" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm" /></div>
+              <button type="submit" class="w-full rounded-xl bg-sky-600 py-2.5 text-sm font-semibold text-white hover:bg-sky-700">Đăng nhập</button>
+            </form>
+
+            <div class="mt-6 border-t border-slate-100 pt-5">
+              <div class="text-[11px] font-bold uppercase text-slate-400 mb-2.5">Đăng nhập nhanh tài khoản mẫu (mật khẩu: 123456)</div>
+              <div class="space-y-2">
+                ${db.users.map(u => `
+                  <button onclick="loginByEmail('${u.email}','${u.pass}')" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left hover:border-sky-400 hover:bg-sky-50">
+                    <div class="text-xs font-bold text-slate-800">${u.org}</div>
+                    <div class="text-[11px] text-slate-500">${u.role === "lab" ? "Quản trị Lab" : "Đối tác gửi mẫu"} • ${u.email}</div>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPartnerDashboard() {
+      const u = currentUser();
+      let list = db.cases.filter(c => c.partnerId === u.id);
+      const totalAll = list.length;
+      const waiting = list.filter(c => c.status === "SUBMITTED").length;
+      const active = list.filter(c => ["RECEIVED", "PROCESSING", "ANALYZING"].includes(c.status)).length;
+      const done = list.filter(c => c.status === "COMPLETED").length;
+      const money = list.reduce((s, c) => s + caseTotal(c), 0);
+
+      if (ui.statusFilter !== "ALL") list = list.filter(c => c.status === ui.statusFilter);
+      if (ui.search.trim()) {
+        const q = ui.search.toLowerCase();
+        list = list.filter(c => c.code.toLowerCase().includes(q) || c.patient.toLowerCase().includes(q));
+      }
+      const detail = db.cases.find(c => c.id === ui.selectedCaseId && c.partnerId === u.id);
+
+      return `
+        <div class="mx-auto max-w-7xl px-4 py-7 sm:px-6 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900">Theo dõi mẫu xét nghiệm</h1>
+              <p class="text-sm text-slate-500">Đơn vị: <strong class="text-sky-700">${u.org}</strong></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="exportBillingExcel()" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:border-sky-300">📊 Xuất bảng kê Excel</button>
+              <button onclick="ui.view='submit';render()" class="rounded-xl bg-sky-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-sky-700">+ Gửi mẫu mới / Excel</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4"><div class="text-xs text-slate-500">Tổng số Case</div><div class="text-xl font-bold mt-1">${totalAll}</div></div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4"><div class="text-xs text-slate-500">Chờ Lab nhận</div><div class="text-xl font-bold text-amber-600 mt-1">${waiting}</div></div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4"><div class="text-xs text-slate-500">Đang xử lý / PT</div><div class="text-xl font-bold text-sky-600 mt-1">${active}</div></div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4"><div class="text-xs text-slate-500">Đã có kết quả</div><div class="text-xl font-bold text-emerald-600 mt-1">${done}</div></div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 col-span-2 lg:col-span-1"><div class="text-xs text-slate-500">Tổng chi phí (giá riêng)</div><div class="text-lg font-bold text-indigo-700 mt-1">${vnd(money)}</div></div>
+          </div>
+
+          <div class="grid lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <div class="flex flex-wrap gap-2 border-b border-slate-100 p-4">
+                <input value="${ui.search}" oninput="ui.search=this.value;render()" placeholder="Tìm Mã Case hoặc Bệnh nhân..." class="flex-1 min-w-[180px] rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                <select onchange="ui.statusFilter=this.value;render()" class="rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                  <option value="ALL" ${ui.statusFilter==='ALL'?'selected':''}>Tất cả trạng thái</option>
+                  ${Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}" ${ui.statusFilter===k?'selected':''}>${v.label}</option>`).join("")}
+                </select>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs sm:text-sm">
+                  <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                    <tr><th class="px-4 py-3">Mã Case</th><th class="px-4 py-3">Bệnh nhân</th><th class="px-4 py-3">Chi phí</th><th class="px-4 py-3">Trạng thái</th><th class="px-4 py-3 text-right">Thao tác</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${list.map(c => {
+                      const st = STATUS_META[c.status];
+                      return `<tr class="${ui.selectedCaseId===c.id ? 'bg-sky-50/70' : 'hover:bg-slate-50'}">
+                        <td class="px-4 py-3 font-mono text-xs font-bold text-sky-700">${c.code}</td>
+                        <td class="px-4 py-3"><div class="font-semibold">${c.patient}</div><div class="text-xs text-slate-500">${c.tests.filter(t=>t.done).length}/${c.tests.length} XN xong</div></td>
+                        <td class="px-4 py-3 font-semibold">${vnd(caseTotal(c))}</td>
+                        <td class="px-4 py-3"><span class="inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${st.cls}">${st.label}</span></td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                          <button onclick="ui.selectedCaseId=${c.id};ui.view='barcode';render()" class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:border-sky-400 mr-1">In tem</button>
+                          <button onclick="ui.selectedCaseId=${c.id};render()" class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white">Chi tiết</button>
+                        </td>
+                      </tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-fit">
+              ${!detail ? `<div class="py-12 text-center text-xs text-slate-500">Chọn <strong>Chi tiết</strong> ở 1 Case bên trái để xem tiến trình 5 bước, danh sách xét nghiệm và tải kết quả.</div>` : `
+                <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+                  <div>
+                    <div class="font-mono text-xs font-bold text-sky-700">${detail.code}</div>
+                    <div class="font-bold text-base text-slate-900">${detail.patient}</div>
+                    <div class="text-xs text-slate-500">${detail.gender} • NS: ${detail.dob || "—"}</div>
+                  </div>
+                  <button onclick="ui.view='barcode';render()" class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700">In Barcode</button>
+                </div>
+
+                ${detail.status === "REJECTED" ? `<div class="mt-3 rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700"><strong>Mẫu bị từ chối:</strong> ${detail.rejectionReason}</div>` : `
+                  <div class="grid grid-cols-5 gap-1 my-4 text-center">
+                    ${STEPS.map((s, i) => {
+                      const ok = STATUS_META[detail.status].idx >= i;
+                      return `<div>
+                        <div class="mx-auto flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${ok ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-400'}">${i+1}</div>
+                        <div class="mt-1 text-[10px] ${ok ? 'font-semibold text-sky-700' : 'text-slate-400'}">${s.label}</div>
+                      </div>`;
+                    }).join("")}
+                  </div>
+                `}
+
+                <div class="text-xs font-bold text-slate-800 mb-2">Xét nghiệm (${vnd(caseTotal(detail))}):</div>
+                <div class="space-y-1.5 mb-4">
+                  ${detail.tests.map(t => `
+                    <div class="flex justify-between items-center rounded-lg border border-slate-100 p-2 text-xs">
+                      <span>${t.done ? "✅" : "⏳"} <strong class="font-mono text-sky-700">${t.code}</strong> ${t.name}</span>
+                      <span class="font-semibold ml-2">${vnd(t.price)}</span>
+                    </div>
+                  `).join("")}
+                </div>
+
+                <div class="text-xs font-bold text-slate-800 mb-2">File kết quả từ Lab:</div>
+                ${detail.results.length === 0 ? `<div class="rounded-lg border border-dashed border-slate-200 p-3 text-center text-xs text-slate-400">Chưa có file kết quả.</div>` : detail.results.map(r => `
+                  <div class="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5 text-xs mb-2">
+                    <div class="truncate mr-2"><div class="font-bold text-emerald-800 truncate">${r.name}</div><div class="text-[11px] text-slate-500">${r.by} • ${r.time}</div></div>
+                    <a href="${r.dataUrl}" download="${r.name}" class="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700">Tải về</a>
+                  </div>
+                `).join("")}
+
+                <div class="mt-4 border-t border-slate-100 pt-3">
+                  <div class="text-xs font-bold text-slate-800 mb-2">Lịch sử tiến trình:</div>
+                  <div class="space-y-2 border-l-2 border-sky-100 pl-3 text-[11px]">
+                    ${detail.events.map(ev => `<div><div class="font-semibold text-slate-700">${ev.title}</div>${ev.desc ? `<div class="text-slate-500">${ev.desc}</div>` : ""}<div class="text-slate-400">${ev.actor} • ${ev.time}</div></div>`).join("")}
+                  </div>
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPartnerSubmit() {
+      const u = currentUser();
+      const sel = db.catalog.filter(t => ui.manualTests.includes(t.code));
+      const total = sel.reduce((s, t) => s + getPrice(u.id, t.code), 0);
+      const tubes = [...new Set(sel.map(t => t.tube))];
+
+      return `
+        <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-5">
+          <div>
+            <h1 class="text-2xl font-bold text-slate-900">Gửi chỉ định mẫu mới</h1>
+            <p class="text-sm text-slate-500">Đơn giá tự động áp dụng theo bảng giá riêng của <strong class="text-sky-700">${u.org}</strong>.</p>
+          </div>
+
+          <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs sm:text-sm">
+            <button onclick="ui.submitTab='manual';render()" class="rounded-lg px-4 py-2 font-semibold ${ui.submitTab==='manual'?'bg-sky-600 text-white':'text-slate-600'}">Nhập trực tiếp</button>
+            <button onclick="ui.submitTab='excel';render()" class="rounded-lg px-4 py-2 font-semibold ${ui.submitTab==='excel'?'bg-sky-600 text-white':'text-slate-600'}">Upload file Excel (.xlsx tự tách Case)</button>
+          </div>
+
+          ${ui.submitTab === "manual" ? `
+            <form onsubmit="submitManual(event)" class="grid lg:grid-cols-3 gap-6">
+              <div class="lg:col-span-2 space-y-5">
+                <div class="rounded-2xl border border-slate-200 bg-white p-5 grid sm:grid-cols-2 gap-3 text-xs">
+                  <div><label class="font-semibold block mb-1">Họ tên bệnh nhân *</label><input id="m-name" required placeholder="VD: Nguyễn Văn Minh" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+                  <div><label class="font-semibold block mb-1">Mã Case (để trống tự sinh)</label><input id="m-code" placeholder="VD: PK-2026-205" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+                  <div><label class="font-semibold block mb-1">Năm sinh</label><input id="m-dob" placeholder="1988" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+                  <div><label class="font-semibold block mb-1">Giới tính</label><select id="m-gender" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"><option>Nam</option><option>Nữ</option></select></div>
+                  <div><label class="font-semibold block mb-1">Loại mẫu</label><input id="m-sample" value="Máu toàn phần" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+                  <div><label class="font-semibold block mb-1">Ghi chú</label><input id="m-notes" placeholder="VD: Gửi xe lạnh 09:00" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+                </div>
+
+                <div class="rounded-2xl border border-slate-200 bg-white p-5">
+                  <div class="font-bold text-sm mb-3">Chọn chỉ định xét nghiệm (Giá riêng của đơn vị):</div>
+                  <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+                    ${db.catalog.map(t => {
+                      const checked = ui.manualTests.includes(t.code);
+                      return `
+                        <label class="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer ${checked ? 'border-sky-500 bg-sky-50' : 'border-slate-200'}">
+                          <input type="checkbox" ${checked?'checked':''} onchange="ui.manualTests = ui.manualTests.includes('${t.code}') ? ui.manualTests.filter(x=>x!=='${t.code}') : [...ui.manualTests,'${t.code}']; render()" class="mt-0.5 accent-sky-600" />
+                          <div class="flex-1 min-w-0">
+                            <div class="flex justify-between font-bold"><span class="font-mono text-sky-700">${t.code}</span><span>${vnd(getPrice(u.id, t.code))}</span></div>
+                            <div class="text-slate-800 mt-0.5">${t.name}</div>
+                            <div class="text-slate-500 text-[11px]">${t.tube} • ~${t.tat}h</div>
+                          </div>
+                        </label>
+                      `;
+                    }).join("")}
+                  </div>
+                </div>
+              </div>
+
+              <div class="rounded-2xl border border-sky-200 bg-white p-5 h-fit space-y-3 text-sm shadow-sm">
+                <div class="font-bold text-slate-900">Tóm tắt Case</div>
+                <div class="flex justify-between text-xs"><span>Số xét nghiệm:</span><strong>${sel.length}</strong></div>
+                <div class="flex justify-between"><span>Tổng chi phí:</span><strong class="text-sky-700">${vnd(total)}</strong></div>
+                <div class="rounded-xl bg-sky-50 p-3 text-xs text-sky-800">
+                  <div class="font-bold">Gợi ý loại ống cần lấy (${tubes.length} ống):</div>
+                  ${tubes.map(tb => `<div>• ${tb}</div>`).join("") || "<div>Chưa chọn XN</div>"}
+                </div>
+                <button type="submit" class="w-full rounded-xl bg-sky-600 py-2.5 font-semibold text-white hover:bg-sky-700">Xác nhận gửi mẫu lên Lab</button>
+              </div>
+            </form>
+          ` : `
+            <div class="rounded-2xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="font-bold text-base">Upload file Excel (.xlsx / .xls / .csv)</div>
+                  <div class="text-xs text-slate-500 mt-0.5">Các dòng có cùng cột <strong>MaCase</strong> sẽ tự động được gom thành 1 Case kèm danh sách xét nghiệm &amp; giá riêng.</div>
+                </div>
+                <button onclick="downloadExcelTemplate()" class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100">⬇ Tải file Excel mẫu (.xlsx)</button>
+              </div>
+
+              <label class="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/40 p-10 text-center hover:border-sky-400">
+                <div class="text-3xl">📄</div>
+                <div class="mt-2 text-sm font-semibold text-slate-800">Bấm để chọn file Excel từ máy tính (.xlsx, .xls, .csv)</div>
+                <div class="mt-1 text-xs text-slate-500">Bạn có thể bấm "Tải file Excel mẫu" ở trên rồi upload ngược lại để test ngay!</div>
+                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelUpload(this.files[0])" />
+              </label>
+
+              ${ui.excelPreview ? `
+                <div class="border-t border-slate-100 pt-4 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold text-emerald-700">✓ Đã tách tự động thành ${ui.excelPreview.length} Case (Tổng: ${vnd(ui.excelPreview.reduce((s,c)=>s+caseTotal(c),0))})</div>
+                    <button onclick="confirmExcelCases()" class="rounded-xl bg-sky-600 px-5 py-2 text-sm font-semibold text-white hover:bg-sky-700">Xác nhận gửi ${ui.excelPreview.length} Case lên Lab</button>
+                  </div>
+                  ${ui.excelPreview.map(c => `
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+                      <div class="flex justify-between font-bold mb-2">
+                        <span><span class="font-mono text-sky-700 mr-2">${c.code}</span>${c.patient} (${c.gender}, ${c.dob || "—"})</span>
+                        <span class="text-sky-700">${vnd(caseTotal(c))}</span>
+                      </div>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${c.tests.map(t => `<span class="rounded-lg border border-sky-200 bg-white px-2.5 py-1"><strong>${t.code}</strong>: ${t.name} (${vnd(t.price)})</span>`).join("")}
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : ""}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderPartnerPricing() {
+      const u = currentUser();
+      return `
+        <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-5">
+          <div>
+            <h1 class="text-2xl font-bold text-slate-900">Bảng giá xét nghiệm riêng</h1>
+            <p class="text-sm text-slate-500">Áp dụng riêng cho tài khoản: <strong class="text-sky-700">${u.org}</strong></p>
+          </div>
+          <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <tr><th class="px-4 py-3">Mã XN</th><th class="px-4 py-3">Tên xét nghiệm</th><th class="px-4 py-3">Loại ống</th><th class="px-4 py-3 text-right">Giá niêm yết</th><th class="px-4 py-3 text-right">Giá riêng đơn vị</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${db.catalog.map(t => {
+                  const eff = getPrice(u.id, t.code);
+                  return `<tr>
+                    <td class="px-4 py-3 font-mono font-bold text-sky-700">${t.code}</td>
+                    <td class="px-4 py-3 font-medium">${t.name}</td>
+                    <td class="px-4 py-3 text-slate-500">${t.tube}</td>
+                    <td class="px-4 py-3 text-right text-slate-400 ${eff < t.base ? 'line-through' : ''}">${vnd(t.base)}</td>
+                    <td class="px-4 py-3 text-right font-bold text-sky-700">${vnd(eff)}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLabDashboard() {
+      const partners = db.users.filter(u => u.role === "partner");
+      let list = db.cases;
+      if (ui.partnerFilter !== "ALL") list = list.filter(c => c.partnerId === ui.partnerFilter);
+      if (ui.statusFilter !== "ALL") list = list.filter(c => c.status === ui.statusFilter);
+      if (ui.search.trim()) {
+        const q = ui.search.toLowerCase();
+        list = list.filter(c => c.code.toLowerCase().includes(q) || c.patient.toLowerCase().includes(q) || getPartnerName(c.partnerId).toLowerCase().includes(q));
+      }
+
+      return `
+        <div class="mx-auto max-w-7xl px-4 py-7 sm:px-6 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900">Bảng Điều phối Mẫu — TV Lab</h1>
+              <p class="text-sm text-slate-500">Quét Barcode tiếp nhận mẫu, tích tiến trình xét nghiệm và trả kết quả cho đối tác.</p>
+            </div>
+            <button onclick="exportBillingExcel()" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:border-sky-300">📊 Xuất bảng kê đối soát Excel</button>
+          </div>
+
+          <form onsubmit="scanReceive(event)" class="rounded-2xl bg-gradient-to-r from-sky-600 to-blue-700 p-5 text-white shadow-md flex flex-wrap items-center gap-4">
+            <div>
+              <div class="font-bold text-sm">Quét Barcode tiếp nhận nhanh</div>
+              <div class="text-xs text-sky-100">Dùng máy quét USB hoặc gõ Mã Case (VD: <strong>TV261130-001</strong>) rồi bấm Enter</div>
+            </div>
+            <div class="flex flex-1 min-w-[240px] gap-2">
+              <input id="scan-code" placeholder="Nhập / Quét Mã Case..." class="flex-1 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900" />
+              <button type="submit" class="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Xác nhận nhận mẫu</button>
+            </div>
+          </form>
+
+          <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div class="flex flex-wrap gap-2 border-b border-slate-100 p-4">
+              <input value="${ui.search}" oninput="ui.search=this.value;render()" placeholder="Tìm Mã Case, Bệnh nhân, Đối tác..." class="flex-1 min-w-[200px] rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              <select onchange="ui.partnerFilter=this.value;render()" class="rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                <option value="ALL">Tất cả đối tác</option>
+                ${partners.map(p => `<option value="${p.id}" ${ui.partnerFilter===p.id?'selected':''}>${p.org}</option>`).join("")}
+              </select>
+              <select onchange="ui.statusFilter=this.value;render()" class="rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                <option value="ALL">Tất cả trạng thái</option>
+                ${Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}" ${ui.statusFilter===k?'selected':''}>${v.label}</option>`).join("")}
+              </select>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr><th class="px-4 py-3">Mã Case</th><th class="px-4 py-3">Đơn vị gửi</th><th class="px-4 py-3">Bệnh nhân</th><th class="px-4 py-3">Tiến độ</th><th class="px-4 py-3">Trạng thái</th><th class="px-4 py-3 text-right">Thao tác</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${list.map(c => {
+                    const st = STATUS_META[c.status];
+                    return `<tr class="hover:bg-sky-50/30">
+                      <td class="px-4 py-3 font-mono text-xs font-bold text-sky-700">${c.code}</td>
+                      <td class="px-4 py-3 text-xs font-semibold text-slate-700">${getPartnerName(c.partnerId)}</td>
+                      <td class="px-4 py-3 font-semibold">${c.patient}</td>
+                      <td class="px-4 py-3 text-xs"><strong class="text-sky-700">${c.tests.filter(t=>t.done).length}</strong>/${c.tests.length} XN</td>
+                      <td class="px-4 py-3"><span class="inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${st.cls}">${st.label}</span></td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
+                        ${c.status === "SUBMITTED" ? `<button onclick="updateStatus(${c.id},'RECEIVED')" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white mr-1">Đã nhận mẫu</button>` : ""}
+                        <button onclick="ui.selectedCaseId=${c.id};ui.view='lab_case';render()" class="rounded-lg bg-sky-600 px-3 py-1 text-xs font-semibold text-white">Xử lý</button>
+                      </td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLabCaseDetail() {
+      const c = db.cases.find(x => x.id === ui.selectedCaseId);
+      if (!c) { ui.view = "lab"; return renderLabDashboard(); }
+      const st = STATUS_META[c.status];
+
+      return `
+        <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <button onclick="ui.view='lab';render()" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold">← Quay lại</button>
+              <div>
+                <div class="flex items-center gap-2"><span class="font-mono text-lg font-bold text-sky-700">${c.code}</span><span class="rounded-full border px-2.5 py-0.5 text-xs font-semibold ${st.cls}">${st.label}</span></div>
+                <div class="text-xs text-slate-600">BN: <strong>${c.patient}</strong> (${c.gender}, NS: ${c.dob || "—"}) • Đơn vị gửi: <strong class="text-sky-700">${getPartnerName(c.partnerId)}</strong></div>
+              </div>
+            </div>
+            <button onclick="ui.view='barcode';render()" class="rounded-xl border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-sky-700">In tem Barcode Code 128</button>
+          </div>
+
+          <div class="grid lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 space-y-5">
+              <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="flex justify-between items-center mb-3">
+                  <div class="font-bold text-sm">1. Cập nhật tiến trình xử lý mẫu</div>
+                  <button onclick="ui.showRejectBox=!ui.showRejectBox;render()" class="text-xs font-semibold text-rose-600 hover:underline">Báo lỗi / Từ chối mẫu</button>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                  ${STEPS.map((s, idx) => `
+                    <button onclick="updateStatus(${c.id},'${s.key}')" class="rounded-xl border p-2.5 font-semibold ${c.status===s.key ? 'bg-sky-600 text-white border-sky-600' : 'border-slate-200 hover:border-sky-400'}">
+                      <div class="text-[10px] opacity-75">Bước ${idx+1}</div>${s.label}
+                    </button>
+                  `).join("")}
+                </div>
+                ${ui.showRejectBox ? `
+                  <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 flex gap-2">
+                    <input id="rej-reason" placeholder="Lý do (VD: Mẫu tán huyết / Vỡ ống)" class="flex-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs" />
+                    <button onclick="updateStatus(${c.id},'REJECTED',document.getElementById('rej-reason').value)" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">Xác nhận</button>
+                  </div>
+                ` : ""}
+              </div>
+
+              <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="flex justify-between mb-3"><span class="font-bold text-sm">2. Tích tiến trình từng xét nghiệm</span><strong class="text-sm text-sky-700">${vnd(caseTotal(c))}</strong></div>
+                <div class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  ${c.tests.map((t, idx) => `
+                    <label class="flex cursor-pointer items-center justify-between px-4 py-3 text-xs sm:text-sm hover:bg-sky-50/40">
+                      <span class="flex items-center gap-3">
+                        <input type="checkbox" ${t.done?'checked':''} onchange="toggleTest(${c.id},${idx})" class="h-4 w-4 accent-sky-600" />
+                        <span><strong class="font-mono text-sky-700">[${t.code}]</strong> ${t.name} <span class="text-xs text-slate-400">(${t.tube})</span></span>
+                      </span>
+                      <span class="font-semibold">${vnd(t.price)}</span>
+                    </label>
+                  `).join("")}
+                </div>
+              </div>
+
+              <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="font-bold text-sm mb-1">3. Upload file kết quả thật cho đối tác</div>
+                <p class="text-xs text-slate-500 mb-3">Chọn file PDF, ảnh hoặc Excel từ máy tính để trả kết quả ngay cho đối tác.</p>
+                <label class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-sky-200 bg-sky-50/30 p-6 text-center hover:border-sky-400">
+                  <div class="text-sm font-semibold text-sky-700">⬆ Chọn file kết quả từ máy (PDF, PNG, JPG, XLSX...)</div>
+                  <input type="file" class="hidden" onchange="handleUploadResultFile(${c.id}, this.files[0])" />
+                </label>
+                ${c.results.length ? `<div class="mt-3 space-y-2">${c.results.map(r => `
+                  <div class="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs">
+                    <div><strong>${r.name}</strong><div class="text-slate-500">${r.by} • ${r.time}</div></div>
+                    <a href="${r.dataUrl}" download="${r.name}" class="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white">Tải về</a>
+                  </div>
+                `).join("")}</div>` : ""}
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-fit">
+              <div class="font-bold text-sm mb-3">Lịch sử tiến trình (Audit Trail)</div>
+              <div class="space-y-3 border-l-2 border-sky-100 pl-3 text-xs">
+                ${c.events.map(ev => `<div><div class="font-bold text-slate-800">${ev.title}</div>${ev.desc?`<div class="text-slate-600">${ev.desc}</div>`:""}<div class="text-[11px] text-slate-400">${ev.actor} • ${ev.time}</div></div>`).join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLabPricing() {
+      const partners = db.users.filter(u => u.role === "partner");
+      if (!partners.some(p => p.id === ui.selectedPricingPartner) && partners[0]) ui.selectedPricingPartner = partners[0].id;
+      const pid = ui.selectedPricingPartner;
+      return `
+        <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div><h1 class="text-2xl font-bold text-slate-900">Quản lý Bảng giá riêng theo Đối tác</h1><p class="text-sm text-slate-500">Mỗi tài khoản đối tác sẽ tự động áp dụng đúng đơn giá cấu hình ở đây.</p></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm text-xs sm:text-sm">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold">Chọn đối tác:</span>
+              <select onchange="ui.selectedPricingPartner=this.value;render()" class="rounded-xl border border-slate-200 px-3 py-2 font-bold text-sky-700">
+                ${partners.map(p => `<option value="${p.id}" ${pid===p.id?'selected':''}>${p.org} (${p.email})</option>`).join("")}
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-slate-500">Áp nhanh:</span>
+              ${[10, 15, 20, 25].map(pct => `<button type="button" onclick="applyDiscountQuick(${pct})" class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 font-semibold text-sky-700 hover:bg-sky-100">Giảm ${pct}%</button>`).join("")}
+            </div>
+          </div>
+
+          <form onsubmit="savePartnerPricingForm(event)" class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr><th class="px-4 py-3">Mã</th><th class="px-4 py-3">Tên xét nghiệm</th><th class="px-4 py-3 text-right">Giá niêm yết</th><th class="px-4 py-3 text-right">Giá riêng (VNĐ)</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${db.catalog.map(t => `
+                    <tr>
+                      <td class="px-4 py-3 font-mono font-bold text-sky-700">${t.code}</td>
+                      <td class="px-4 py-3 font-medium">${t.name}</td>
+                      <td class="px-4 py-3 text-right text-slate-500">${vnd(t.base)}</td>
+                      <td class="px-4 py-3 text-right"><input id="pr-${t.code}" type="number" step="1000" value="${db.partnerPrices[pid]?.[t.code] ?? ""}" placeholder="${t.base}" class="w-32 rounded-lg border border-slate-200 px-3 py-1.5 text-right font-semibold text-sky-700" /></td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+            <div class="border-t border-slate-100 p-4 text-right">
+              <button type="submit" class="rounded-xl bg-sky-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-sky-700">Lưu bảng giá</button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderLabPartners() {
+      const partners = db.users.filter(u => u.role === "partner");
+      return `
+        <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 grid lg:grid-cols-3 gap-6">
+          <form onsubmit="addPartnerAccount(event)" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-fit space-y-3 text-xs">
+            <h2 class="text-base font-bold text-slate-900">Tạo tài khoản Đối tác mới</h2>
+            <div><label class="font-semibold block mb-1">Tên đơn vị / Phòng khám *</label><input id="np-org" required placeholder="VD: Phòng khám Đa khoa Minh Đức" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            <div><label class="font-semibold block mb-1">Người phụ trách</label><input id="np-name" placeholder="VD: BS. Phạm Lan" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            <div><label class="font-semibold block mb-1">Email đăng nhập *</label><input id="np-email" type="email" required placeholder="pk.minhduc@partner.vn" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            <div><label class="font-semibold block mb-1">Số điện thoại</label><input id="np-phone" placeholder="0909..." class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="font-semibold block mb-1">Mật khẩu</label><input id="np-pass" value="123456" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+              <div><label class="font-semibold block mb-1">Chiết khấu mặc định (%)</label><input id="np-discount" type="number" min="0" max="50" value="15" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            </div>
+            <button type="submit" class="w-full rounded-xl bg-sky-600 py-2.5 text-sm font-semibold text-white hover:bg-sky-700">+ Tạo tài khoản đối tác</button>
+          </form>
+
+          <div class="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div class="border-b border-slate-100 px-5 py-3.5 font-bold text-sm">Danh sách đơn vị đối tác (${partners.length})</div>
+            <div class="divide-y divide-slate-100">
+              ${partners.map(p => `
+                <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-xs sm:text-sm">
+                  <div>
+                    <div class="font-bold text-slate-900">${p.org}</div>
+                    <div class="text-xs text-slate-500">${p.name} • ${p.email} • ĐT: ${p.phone || "—"}</div>
+                  </div>
+                  <button onclick="ui.selectedPricingPartner='${p.id}';ui.view='lab_pricing';render()" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700">Cấu hình giá riêng</button>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLabCatalog() {
+      return `
+        <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 grid lg:grid-cols-3 gap-6">
+          <form onsubmit="addCatalogTest(event)" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-fit space-y-3 text-xs">
+            <h2 class="text-base font-bold text-slate-900">Thêm xét nghiệm vào danh mục</h2>
+            <div><label class="font-semibold block mb-1">Mã xét nghiệm *</label><input id="nt-code" required placeholder="VD: VITD" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            <div><label class="font-semibold block mb-1">Tên xét nghiệm *</label><input id="nt-name" required placeholder="VD: Định lượng Vitamin D" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            <div><label class="font-semibold block mb-1">Chuyên khoa</label><input id="nt-cat" value="Miễn dịch" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            <div><label class="font-semibold block mb-1">Loại ống mẫu</label><input id="nt-tube" value="Ống Serum (Đỏ)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="font-semibold block mb-1">Giá niêm yết (VNĐ)</label><input id="nt-base" type="number" step="1000" value="250000" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+              <div><label class="font-semibold block mb-1">Thời gian trả (giờ)</label><input id="nt-tat" type="number" value="6" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
+            </div>
+            <button type="submit" class="w-full rounded-xl bg-sky-600 py-2.5 text-sm font-semibold text-white hover:bg-sky-700">+ Thêm xét nghiệm</button>
+          </form>
+
+          <div class="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div class="border-b border-slate-100 px-5 py-3.5 font-bold text-sm">Danh mục xét nghiệm chuẩn (${db.catalog.length})</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-4 py-2.5">Mã</th><th class="px-4 py-2.5">Tên xét nghiệm</th><th class="px-4 py-2.5">Loại ống</th><th class="px-4 py-2.5 text-right">Giá niêm yết</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${db.catalog.map(t => `<tr><td class="px-4 py-2.5 font-mono font-bold text-sky-700">${t.code}</td><td class="px-4 py-2.5 font-medium">${t.name}</td><td class="px-4 py-2.5 text-slate-500">${t.tube}</td><td class="px-4 py-2.5 text-right font-semibold">${vnd(t.base)}</td></tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBarcodePage() {
+      const c = db.cases.find(x => x.id === ui.selectedCaseId) || db.cases[0];
+      const tubeGroups = {};
+      c.tests.forEach(t => {
+        if (!tubeGroups[t.tube]) tubeGroups[t.tube] = [];
+        tubeGroups[t.tube].push(t.code);
+      });
+      const entries = Object.entries(tubeGroups);
+      const wCls = ui.labelSize === "40x25" ? "w-[205px]" : ui.labelSize === "50x30" ? "w-[245px]" : "w-[265px]";
+
+      return `
+        <div class="mx-auto max-w-4xl px-4 py-7 space-y-6">
+          <div class="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div>
+              <div class="font-bold text-base">In tem Barcode chuẩn Code 128 — ${c.code}</div>
+              <div class="text-xs text-slate-500">Tự động tách thành <strong>${entries.length} tem</strong> theo loại ống mẫu.</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="ui.view=currentUser()?.role==='lab'?'lab_case':'partner';render()" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">← Quay lại</button>
+              <select onchange="ui.labelSize=this.value;render()" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">
+                <option value="50x30" ${ui.labelSize==='50x30'?'selected':''}>Tem nhiệt 50×30mm</option>
+                <option value="40x25" ${ui.labelSize==='40x25'?'selected':''}>Tem nhiệt 40×25mm</option>
+                <option value="a4" ${ui.labelSize==='a4'?'selected':''}>Khổ A4</option>
+              </select>
+              <button onclick="window.print()" class="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700">🖨 In tem ngay</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap justify-center gap-4 print:justify-start">
+            ${entries.map(([tube, codes], idx) => `
+              <div class="${wCls} rounded-xl border border-slate-300 bg-white p-3 text-slate-900 shadow-xs print:rounded-none print:shadow-none">
+                <div class="flex justify-between text-[10px] font-bold uppercase text-slate-600">
+                  <span class="truncate max-w-[145px]">${getPartnerName(c.partnerId)}</span>
+                  <span>Ống ${idx + 1}/${entries.length}</span>
+                </div>
+                <div class="mt-0.5 text-xs font-extrabold uppercase truncate">${c.patient}</div>
+                <div class="text-[10px] text-slate-600">${c.gender} • NS: ${c.dob || "—"} • ${c.createdAt.split(" ")[0]}</div>
+                <div class="my-1.5 flex justify-center"><svg class="bc-svg" data-code="${c.code}"></svg></div>
+                <div class="border-t border-slate-200 pt-1 text-[10px]">
+                  <div class="font-bold text-sky-800">${tube}</div>
+                  <div class="font-mono text-[9px] text-slate-700 truncate">XN: ${codes.join(", ")}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      let body = "";
+      if (ui.view === "landing") body = renderLanding();
+      else if (ui.view === "login") body = renderLogin();
+      else if (ui.view === "partner") body = renderPartnerDashboard();
+      else if (ui.view === "submit") body = renderPartnerSubmit();
+      else if (ui.view === "pricing") body = renderPartnerPricing();
+      else if (ui.view === "lab") body = renderLabDashboard();
+      else if (ui.view === "lab_case") body = renderLabCaseDetail();
+      else if (ui.view === "lab_pricing") body = renderLabPricing();
+      else if (ui.view === "lab_partners") body = renderLabPartners();
+      else if (ui.view === "lab_catalog") body = renderLabCatalog();
+      else if (ui.view === "barcode") body = renderBarcodePage();
+
+      document.getElementById("app").innerHTML = `
+        ${renderNavbar()}
+        ${ui.toast ? `<div class="no-print fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xl border border-sky-500/40">${ui.toast}</div>` : ""}
+        ${body}
+      `;
+
+      // Render real Code 128 barcodes when on barcode view
+      document.querySelectorAll(".bc-svg").forEach(svg => {
+        try {
+          JsBarcode(svg, svg.dataset.code, { format: "CODE128", lineColor: "#0f172a", width: 1.4, height: 36, displayValue: true, fontSize: 11, margin: 2 });
+        } catch {}
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>
